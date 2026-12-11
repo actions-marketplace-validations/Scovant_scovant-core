@@ -4,6 +4,72 @@ All notable changes to this project are documented here. The format follows
 Keep a Changelog; versions follow semver. `ruleset_version` changes are called
 out explicitly because scores are only comparable within one ruleset version.
 
+## [0.27.0] - 2026-12-03
+
+`ruleset_version` and `ruleset_digest` UNCHANGED (`2026.10`, `d19138a8e38e`): no
+check changed. The **Technical Readiness model changes**
+(`R2.1@7b46d2ed7f8b` → `R2.1@a0b7f50df7bd`): `MCP_DISCOVERY_INVALID` moves to
+rule version 2.0. `r2.technical.BUILDER_VERSION` moves to `"9"`, so a host
+rebuilding stored outcomes rebuilds every document.
+
+Changed: an MCP endpoint that asks for sign-in is not a dead endpoint.
+
+- `MCP_DISCOVERY_INVALID` fired whenever the endpoint a discovery file
+  declares failed an unauthenticated `initialize` handshake. A server that
+  answers that call with HTTP 401, or with a `WWW-Authenticate` challenge, has
+  answered it: it is protected, not dead. The rule no longer fires when the
+  handshake evidence carries `auth_required: true`, and its outcome there is
+  PASS (the endpoint was measured and is alive).
+- It still fires on every other failed handshake: a 403, 404 or 5xx answer, a
+  timeout, or a 200 that is not a JSON-RPC result.
+- `MCP-AUTH-001` is unchanged and unscored: it still notes a protected
+  endpoint that publishes no OAuth metadata.
+- The Core CLI performs no handshake, so its own scans never fired this rule;
+  the change shows in hosts that supply handshake evidence. Results under the
+  two Technical model ids are not comparable for a site with a protected MCP
+  endpoint.
+
+Changed (CLI only): `--contribute` survives a short outage.
+
+- It retries a contribution that failed on a connection error, a gateway error
+  (502, 504, 520–524, 530), Scovant's maintenance answer (503 with
+  `X-Scovant-Maintenance: 1`) or a 503 that says when to come back
+  (`Retry-After`). It makes at most 3 attempts, waits `Retry-After` capped at
+  10 s (5 s by default) and never runs past about 30 s in total, so a CI job is
+  never held for long. A plain 503 is the server's contributions switch and is
+  still not retried. Neither are 4xx answers or a 500.
+- A retry of a request that did land is harmless: the server keeps one
+  contribution per domain per day.
+- A maintenance failure now prints
+  `failed: Scovant is in maintenance; try again later`.
+
+## [0.26.1] - 2026-12-01
+
+`ruleset_version`, `ruleset_digest` and both R2 model ids UNCHANGED.
+
+Fixed: a captcha script on a full page is no longer read as a wall.
+
+- `parsers.bot_protection.detect_bot_protection` treated any reCAPTCHA,
+  hCaptcha or Turnstile marker in the body as a block, at any status and page
+  size. Ordinary pages embed the same widget for a login or contact form. The
+  widget markers now decide only on a page that shows at most
+  `_WIDGET_WALL_MAX_SHOWN_CHARS` = 2,000 characters of text; above that size
+  only a blocking status (403, 503) blocks.
+- The size is the text the page shows (`_shown_text_len`): script, style,
+  noscript, template, svg and comment content is not counted, because a real
+  challenge page carries kilobytes of inline script around a few words. The
+  older body heuristics keep their previous size measure.
+- Why 2,000 and not the interstitial size of 400: on stored HTML of 1,972
+  pages the old rule had blocked, 458 show more than 2,000 characters and are
+  blocked by the widget alone — the 60 of them reviewed are all ordinary
+  content pages. Of 28 pages showing 401 to 2,000 characters, at least six
+  are vendor captcha or block pages, so that range stays blocked, as do app
+  shells that show little text and embed a widget: static HTML cannot tell
+  those from a wall. No page becomes blocked that was not.
+- Effect on results: a page's `bot_protection.blocked` evidence changes for
+  such pages, so the checks that read it (blocked crawlability and the
+  page-level checks that skip a challenge page) now evaluate the real page.
+
 ## [0.26.0] - 2026-11-12
 
 `ruleset_version` UNCHANGED (`2026.10`); **`ruleset_digest` changes**
